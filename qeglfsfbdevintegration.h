@@ -39,6 +39,7 @@ private:
     struct fb_fix_screeninfo fb_finfo_ = {};
     uint32_t fb_stride_ = 0;
     bool fb_is_rgb565_ = false;
+    bool fb_has_alpha_ = false;
 
     int render_fd_ = -1;
     mutable gbm_device *gbm_device_ = nullptr;
@@ -46,6 +47,7 @@ private:
     gbm_surface *gbm_surface_ = nullptr;
 
     void ensureGbmDevice() const;
+    uint32_t gbmFormat() const;
 };
 
 QT_END_NAMESPACE

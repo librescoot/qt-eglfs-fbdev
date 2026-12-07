@@ -11,8 +11,10 @@ Qt's EGLFS platform normally requires a KMS/DRM display device to present frames
 1. EGL rendering happens against a GBM surface on the GPU render node (`/dev/dri/renderD128`)
 2. At each `SwapBuffers`, the front buffer is mapped and copied to `/dev/fb0`
 
-The EGL surface uses XRGB8888 color while preserving the application's requested
-depth and stencil buffers. Qt Quick uses these for opaque geometry ordering and
+The EGL surface uses XRGB8888 color, or ARGB8888 when the framebuffer declares an
+8-bit alpha byte at offset 24, while preserving the application's requested
+depth and stencil buffers. With ARGB8888 the window's alpha reaches the
+framebuffer unchanged, premultiplied as Qt Quick renders it. Qt Quick uses these for opaque geometry ordering and
 clipping, including when rendering directly without an offscreen effect layer.
 
 For the DBC's RGB565 display the copy includes an XRGB8888 → RGB565 conversion per row. 32bpp framebuffers get a straight `memcpy`.

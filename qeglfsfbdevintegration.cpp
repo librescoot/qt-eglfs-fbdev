@@ -71,10 +71,15 @@ void QEglFSFbdevIntegration::platformInit()
                      && fb_vinfo_.red.offset == 11
                      && fb_vinfo_.green.offset == 5
                      && fb_vinfo_.blue.offset == 0);
+    // A framebuffer that declares an alpha byte gets the window's alpha, so
+    // the display can blend the application per pixel over the plane below.
+    fb_has_alpha_ = (fb_vinfo_.bits_per_pixel == 32
+                     && fb_vinfo_.transp.offset == 24
+                     && fb_vinfo_.transp.length == 8);
 
     qCInfo(qLcFbdev, "Framebuffer: %ux%u %ubpp stride=%u %s",
            fb_vinfo_.xres, fb_vinfo_.yres, fb_vinfo_.bits_per_pixel,
-           fb_stride_, fb_is_rgb565_ ? "RGB565" : "");
+           fb_stride_, fb_is_rgb565_ ? "RGB565" : fb_has_alpha_ ? "ARGB8888" : "");
 
     fb_map_size_ = fb_finfo_.smem_len;
     fb_map_ = static_cast<uint8_t *>(
@@ -143,6 +148,11 @@ qreal QEglFSFbdevIntegration::refreshRate() const
     return 59.1;
 }
 
+uint32_t QEglFSFbdevIntegration::gbmFormat() const
+{
+    return fb_has_alpha_ ? GBM_FORMAT_ARGB8888 : GBM_FORMAT_XRGB8888;
+}
+
 QSurfaceFormat QEglFSFbdevIntegration::surfaceFormatFor(const QSurfaceFormat &inputFormat) const
 {
     QSurfaceFormat fmt = inputFormat;
@@ -151,7 +161,7 @@ QSurfaceFormat QEglFSFbdevIntegration::surfaceFormatFor(const QSurfaceFormat &in
     fmt.setRedBufferSize(8);
     fmt.setGreenBufferSize(8);
     fmt.setBlueBufferSize(8);
-    fmt.setAlphaBufferSize(0);
+    fmt.setAlphaBufferSize(fb_has_alpha_ ? 8 : 0);
     return fmt;
 }
 
@@ -159,10 +169,10 @@ bool QEglFSFbdevIntegration::filterConfig(EGLDisplay display, EGLConfig config) 
 {
     EGLint nativeVisualId = 0;
     eglGetConfigAttrib(display, config, EGL_NATIVE_VISUAL_ID, &nativeVisualId);
-    qCInfo(qLcFbdev, "filterConfig: EGL_NATIVE_VISUAL_ID=0x%x (XRGB8888=0x%x)",
-           nativeVisualId, GBM_FORMAT_XRGB8888);
+    qCInfo(qLcFbdev, "filterConfig: EGL_NATIVE_VISUAL_ID=0x%x (want 0x%x)",
+           nativeVisualId, gbmFormat());
     // Accept only configs whose native visual matches our GBM surface format
-    return nativeVisualId == (EGLint)GBM_FORMAT_XRGB8888;
+    return nativeVisualId == (EGLint)gbmFormat();
 }
 
 EGLNativeWindowType QEglFSFbdevIntegration::createNativeWindow(
@@ -179,13 +189,13 @@ EGLNativeWindowType QEglFSFbdevIntegration::createNativeWindow(
     // fall back to RENDERING-only if the device doesn't support SCANOUT
     gbm_surface_ = gbm_surface_create(gbm_device_,
                                         size.width(), size.height(),
-                                        GBM_FORMAT_XRGB8888,
+                                        gbmFormat(),
                                         GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING);
     if (!gbm_surface_) {
         qCInfo(qLcFbdev, "SCANOUT not supported, trying RENDERING only");
         gbm_surface_ = gbm_surface_create(gbm_device_,
                                             size.width(), size.height(),
-                                            GBM_FORMAT_XRGB8888,
+                                            gbmFormat(),
                                             GBM_BO_USE_RENDERING);
     }
     if (!gbm_surface_) {
@@ -193,8 +203,8 @@ EGLNativeWindowType QEglFSFbdevIntegration::createNativeWindow(
         return 0;
     }
 
-    qCInfo(qLcFbdev, "Created GBM surface %dx%d XRGB8888",
-           size.width(), size.height());
+    qCInfo(qLcFbdev, "Created GBM surface %dx%d %s",
+           size.width(), size.height(), fb_has_alpha_ ? "ARGB8888" : "XRGB8888");
 
     return reinterpret_cast<EGLNativeWindowType>(gbm_surface_);
 }
